@@ -1,0 +1,243 @@
+const {chromium} = require('playwright')
+const assert = require('node:assert/strict')
+const http = require('node:http')
+const fs = require('node:fs')
+const server = http.createServer((req,res)=>{
+  const path = req.url === '/' ? 'index.html' : req.url.slice(1)
+  if (!['index.html','app.js','recipes.js','style.css','art.js'].includes(path)) return res.writeHead(404).end()
+  res.setHeader('content-type',path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html')
+  res.end(fs.readFileSync('web/'+path))
+})
+server.listen(0,'127.0.0.1',async()=>{
+  let browser
+  try {
+    browser = await chromium.launch({executablePath:process.env.CHROMIUM || undefined})
+    const page = await browser.newPage({viewport:{width:440,height:540}})
+    const errors = []
+    page.on('pageerror', e=>errors.push(String(e)))
+    await page.goto('http://127.0.0.1:'+server.address().port)
+    const value = id => page.locator('#'+id).innerText()
+    assert.equal(await value('name'),'Olivier')
+    const pieces = () => page.locator('[data-art="pieces"] > g').count()
+    const width = () => page.locator('[data-art="shadow"]').getAttribute('rx').then(Number)
+    const whole = await width()
+    assert.equal(await pieces(),0)
+    if (process.env.UPDATE_PREVIEW) await page.screenshot({path:'docs/preview.png'})
+    await page.click('#book')
+    assert.equal(await page.locator('#served .lock').count(),24)
+    assert.equal(await page.locator('.gallery .lock').count(),24)
+    const locked = page.locator('.gallery button').nth(1)
+    await locked.hover()
+    assert.equal(await page.locator('.caption').innerText(),'Village Salad')
+    assert.equal(await locked.locator('img').evaluate(img=>getComputedStyle(img).filter),'grayscale(1)')
+    await locked.evaluate(b=>b.click())
+    assert.equal(await page.locator('article').count(),0)
+    await page.screenshot({path:'build/locked.png'})
+    await page.click('#close')
+    await page.keyboard.down('a')
+    await page.keyboard.down('a')
+    await page.keyboard.up('a')
+    assert.equal(await pieces(),1)
+    assert.equal(await page.locator('[data-art="pieces"] > g').getAttribute('data-cut'),'dice')
+    assert.ok(await width() < whole)
+    const flight = await page.evaluate(() => {
+      const piece = document.querySelector('[data-art="pieces"] > g')
+      const animation = piece.getAnimations()[0]
+      animation.pause()
+      const at = ms => {
+        animation.currentTime = ms
+        return piece.getBoundingClientRect().x
+      }
+      return [at(83), at(175), at(360)]
+    })
+    assert.ok(flight[0] < flight[1] && flight[1] < flight[2])
+    await page.mouse.click(180,240)
+    assert.equal(await pieces(),2)
+    await page.evaluate(()=>nativeChop(5))
+    assert.equal(await pieces(),7)
+    await page.keyboard.press('a')
+    assert.equal(await pieces(),0)
+    assert.equal(await width(),whole)
+    assert.equal(await value('food'),'Cucumber')
+    assert.equal(await page.locator('[data-art="leaving"] > g').count(),8)
+    await page.evaluate(()=>nativeChop(25))
+    assert.match(await value('count'),/^33 /)
+    await page.click('#pause')
+    await page.keyboard.press('b')
+    assert.match(await value('count'),/^33 /)
+    await page.click('#pause')
+    await page.waitForTimeout(200)
+    await page.reload()
+    assert.match(await value('count'),/^33 /)
+    assert.equal(await pieces(),1)
+    await page.evaluate(()=>nativeChop(223))
+    assert.equal(await pieces(),0)
+    assert.equal(await value('food'),'Egg')
+    await page.evaluate(()=>nativeChop(704))
+    assert.equal(await value('winner'),'Olivier')
+    assert.ok(await page.isVisible('#celebration'))
+    await page.waitForTimeout(780)
+    await page.screenshot({path:'build/celebration.png'})
+    await page.evaluate(()=>nativeChop())
+    assert.equal(await value('name'),'Village Salad')
+    assert.ok(await page.isVisible('#celebration'))
+    await page.click('#openRecipe')
+    assert.equal(await value('title'),'Olivier')
+    assert.equal(await page.locator('article dd').first().textContent(),'180 g')
+    assert.equal(await page.locator('#served .lock').count(),23)
+    assert.equal(await page.locator('#served [aria-current]').innerText(),'02')
+    assert.equal(await page.locator('.preview button').count(),0)
+    await page.click('#close')
+    assert.match(await value('count'),/^1 /)
+    await page.setViewportSize({width:310,height:390})
+    const result = await page.evaluate(()=>{
+      let cuts = 0
+      for (let i=1;i<recipes.length;i++) {
+        const r = recipes[i]
+        if (document.querySelector('#name').textContent !== r.name || document.body.scrollHeight > innerHeight) throw Error(r.name)
+        const n = r.ingredients.reduce((s,[,c])=>s+c,0)
+        nativeChop(n*32)
+        cuts += n
+      }
+      return [cuts,document.querySelector('#name').textContent]
+    })
+    assert.deepEqual(result,[1014,'Olivier'])
+    await page.click('#skip')
+    assert.equal(await page.locator('#served button').count(),24)
+    await page.locator('#served button[title="View Olivier"]').click()
+    assert.equal(await value('title'),'Olivier')
+    assert.equal(await page.locator('article li').count(),2)
+    await page.getByLabel('Previous salad').click()
+    assert.equal(await value('title'),'Fruit Salad')
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await value('title'),'Olivier')
+    await page.screenshot({path:'build/navigation.png'})
+    assert.ok(await page.locator('.dish').evaluate(async img=>{await img.decode(); return img.width>150}))
+    await page.click('#close')
+    await page.click('#book')
+    assert.equal(await page.locator('.gallery button').count(),24)
+    assert.equal(await page.locator('.gallery img').evaluateAll(async images=>{
+      await Promise.all(images.map(img=>img.decode()))
+      return new Set(images.map(img=>img.src)).size
+    }),24)
+    await page.locator('.gallery button').first().click()
+    await page.getByText('Back to recipes').click()
+    assert.match(await value('title'),/24\/24/)
+    await page.click('#close')
+    await page.reload()
+    assert.equal(await page.locator('#served button').count(),24)
+    await page.emulateMedia({reducedMotion:'reduce'})
+    await page.evaluate(()=>nativeChop(959))
+    assert.ok(await page.evaluate(()=>document.getAnimations().every(a=>a.effect.getKeyframes().every(k=>!k.transform))))
+    await page.reload()
+    assert.equal(await value('name'),'Village Salad')
+    const cards = await page.evaluate(()=>{
+      document.getElementById('book').click()
+      for (const [i,r] of recipes.entries()) {
+        document.querySelectorAll('.gallery button')[i].click()
+        const text = sel => [...document.querySelectorAll(sel)].map(e=>e.textContent)
+        const amounts = text('dd')
+        const steps = text('article li')
+        if (document.querySelector('#title').textContent !== r.name ||
+            !document.querySelector('article small').textContent.includes('2') ||
+            amounts.length < r.ingredients.length || amounts.some(s=>!/[0-9¼½⅛]/.test(s)) ||
+            text('dt').length !== amounts.length || steps.length < 2 || steps.some(s=>!s.trim()) ||
+            document.querySelector('#panel').scrollWidth > document.querySelector('#panel').clientWidth) throw Error(r.name)
+        document.querySelector('#content > button').click()
+      }
+      document.querySelector('#close').click()
+      return recipes.length
+    })
+    assert.equal(cards,24)
+    const coverage = await page.evaluate(()=>{
+      const foods = new Set(), styles = new Set()
+      let cuts = 0
+      for (const recipe of recipes.slice(1).concat(recipes[0])) {
+        for (const [ingredient, amount, cut] of recipe.ingredients) {
+          foods.add(ingredient)
+          styles.add(cut)
+          for (let i=0; i<amount; i++) {
+            const pieces = document.querySelector('[data-art="pieces"]')
+            if (i && pieces.lastElementChild.dataset.cut !== cut) throw Error(recipe.name+' '+ingredient)
+            if (pieces.childElementCount !== i) throw Error(ingredient+' cut '+i)
+            nativeChop()
+            cuts++
+          }
+          nativeChop(amount * 31)
+        }
+        document.querySelector('#skip').click()
+      }
+      return [foods.size,cuts,styles.size]
+    })
+    assert.deepEqual(coverage,[22,1044,16])
+    await page.addInitScript(()=>{
+      if (sessionStorage.seeded) return
+      sessionStorage.seeded = 'yes'
+      localStorage.setItem('chopchop.v1', JSON.stringify({progress:[7],completed:[true,false,true]}))
+    })
+    await page.reload()
+    assert.match(await value('count'),/^224 /)
+    assert.equal(await page.locator('#served .lock').count(),22)
+    await page.click('#book')
+    await page.locator('.gallery button').first().click()
+    await page.keyboard.press('ArrowLeft')
+    assert.equal(await value('title'),'Caesar')
+    await page.getByText('Back to recipes').click()
+    await page.click('#close')
+    await page.evaluate(()=>nativeChop(736))
+    assert.equal(await value('name'),'Village Salad')
+    await page.click('#skip')
+    await page.evaluate(()=>nativeChop(1408))
+    assert.equal(await value('name'),'Vinegret')
+    await page.click('#skip')
+    // Simulate only the WKScriptMessageHandler transport, never OS input.
+    await page.addInitScript(() => {
+      window.commands = []
+      window.webkit = {messageHandlers:{app:{postMessage(msg){ commands.push(msg) }}}}
+    })
+    await page.reload()
+    const commands = () => page.evaluate(() => commands.splice(0))
+    assert.deepEqual(await commands(), ['ready'])
+    await page.evaluate(()=>nativeWelcome())
+    await page.waitForFunction(()=>commands.length)
+    assert.deepEqual(await commands(), ['welcomeReady'])
+    await page.evaluate(()=>nativeStatus('denied'))
+    assert.ok(await page.isVisible('#welcome'))
+    await page.screenshot({path:'build/welcome-small.png'})
+    await page.setViewportSize({width:440,height:540})
+    await page.screenshot({path:'build/welcome.png'})
+    await page.getByText('Only in this window').click()
+    assert.deepEqual(await commands(), ['local'])
+    await page.evaluate(()=>nativeStatus('local'))
+    assert.equal(await page.evaluate(() => smokeTest()),true)
+    await page.keyboard.press('a')
+    await page.mouse.click(100,160)
+    assert.match(await value('count'),/^4 /)
+    await page.click('#book')
+    await page.keyboard.press('b')
+    await page.evaluate(()=>nativeChop(3))
+    await page.click('#close')
+    assert.match(await value('count'),/^4 /)
+    await page.click('#options')
+    await page.getByText('Enable across apps').click()
+    assert.deepEqual(await commands(), ['enable'])
+    await page.evaluate(() => nativeStatus('denied'))
+    assert.match(await value('mode'),/Check access/)
+    await page.evaluate(() => { nativeStatus('global'); nativeChop(5) })
+    assert.match(await value('count'),/^9 /)
+    await page.click('#pause')
+    assert.deepEqual(await commands(), ['pause'])
+    await page.evaluate(() => { nativeStatus('paused'); nativeChop(9) })
+    assert.match(await value('count'),/^9 /)
+    await page.click('#pause')
+    assert.deepEqual(await commands(), ['enable'])
+    await page.evaluate(() => nativeStatus('global'))
+    await page.click('#options')
+    await page.getByText('Keep window on top').click()
+    assert.deepEqual(await commands(), ['pin'])
+    await page.reload()
+    assert.deepEqual(await commands(), ['pin','ready'])
+    assert.deepEqual(errors,[])
+    console.log('Passed input, repeat, pause, persistence, slice motion, 1044 cuts, 22 ingredients, 16 cut styles, 24 plates, enlarged view and wraparound')
+  } finally { await browser?.close(); server.close() }
+})

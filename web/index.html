@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: 'self'">
+<title>ChopChop</title>
+<link rel="stylesheet" href="style.css">
+<body>
+<main>
+<header><b>Chop<span>Chop</span></b><button id="book">Recipes</button><button id="options" aria-label="Settings">☰</button></header>
+<section><small id="position"></small><h1 id="name"></h1></section>
+<div id="art"></div>
+<div id="served" role="group" aria-label="Salads in unlock order"></div>
+<div id="meter">
+<div class="line"><strong id="food"></strong><small id="count"></small></div>
+<div id="batch"></div><div id="track"></div>
+</div>
+<footer><button id="mode"></button><button id="pause">Pause</button></footer>
+</main>
+<div id="celebration" tabindex="-1" aria-labelledby="winner" hidden>
+<button id="skip" aria-label="Continue chopping">×</button>
+<div role="status"><small>Congratulations!</small><h2 id="winner"></h2></div>
+<div id="platter"></div>
+<strong>All ingredients chopped!</strong>
+<button id="openRecipe">Open recipe</button>
+</div>
+<dialog id="panel" aria-labelledby="title"><div class="line"><h2 id="title"></h2><button id="close" aria-label="Close">×</button></div><div id="content"></div></dialog>
+<script src="recipes.js"></script><script src="art.js"></script><script src="app.js"></script>
+</body></html>
