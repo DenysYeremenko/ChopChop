@@ -4,7 +4,12 @@
 
 [Download for macOS](https://github.com/DenysYeremenko/ChopChop/releases/download/v1.0.2/ChopChop-1.0.2.dmg) · [Watch the 23-second demo](https://github.com/DenysYeremenko/ChopChop/releases/download/v1.0.2/ChopChop-demo.mp4) · [Releases](https://github.com/DenysYeremenko/ChopChop/releases)
 
-<p align="center"><img src="docs/preview.png" width="360" alt="ChopChop cutting a cucumber for Olivier, with the next recipes locked"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/preview.png">
+    <img src="docs/preview.gif" width="384" alt="ChopChop slices cucumber, dices potato and unlocks the Olivier salad recipe.">
+  </picture>
+</p>
 
 ## Get started
 
